@@ -200,6 +200,24 @@ describe('Transform: rewriteModuleStandalone', () => {
     });
   });
 
+  describe('lowercase tags bound in the JS scope', () => {
+    test.each([
+      `const code = (value: string) => value;\n<template><code>x</code></template>`,
+      `<template><code>x</code></template>\nfunction code() {}`,
+      `const { a: [code], ...rest } = { a: [1] };\n<template><code>x</code><rest /></template>`,
+      `import code, { other as span, type T as div } from './code';\nimport * as section from './s';\n<template><code>x</code><span /><div /><section /></template>`,
+      `import type code from './code';\ntype span = string;\n<template><code>x</code><span /></template>`,
+      `export const wrap = (code: unknown, { span = 1 }, ...div: unknown[]) => <template><code>x</code><span /><div /></template>;`,
+      `export function wrap() {\n  let code = 1;\n  if (code) {\n    return <template><code>x</code></template>;\n  }\n}`,
+      `export function wrap(list: unknown[]) {\n  for (const code of list) { <template><code>x</code></template> }\n  try {} catch (span) { <template><span /></template> }\n}`,
+      `function other() { const code = 1; return code; }\nexport class span {}\nexport enum div {}\n<template><code>x</code><span /><div /></template>`,
+      `import Component from '@glimmer/component';\nconst code = 1;\nexport default class extends Component {\n  span = 1;\n  <template><code>x</code><span /></template>\n}`,
+      `const named = function code() { return <template><code>x</code></template>; };\nconst klass = class span { field = <template><span /></template>; };`,
+    ])('%s', (contents) => {
+      expectParity('test.gts', contents);
+    });
+  });
+
   describe('parse errors', () => {
     test('content-tag parse error', () => {
       expectParity(

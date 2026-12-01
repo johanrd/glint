@@ -14,6 +14,40 @@ describe('Language Server: Diagnostics (ts plugin)', () => {
   beforeEach(ensureNoOpenDocuments);
   afterEach(teardownSharedTestWorkspaceAfterEach);
 
+  // The template compiler invokes `code` here, since the tag name is bound in
+  // the module, and the render then fails. Typed as the HTML element it
+  // would pass.
+  test('reports a lowercase tag that a JS binding turns into an invocation', async () => {
+    const code = stripIndent`
+      const code = (value: string) => value.toLowerCase();
+
+      <template>
+        {{code 'DIESEL'}}
+        <code>LiquidFossil</code>
+      </template>
+    `;
+
+    const diagnostics = await requestTsserverDiagnostics(
+      'ts-template-imports-app/src/empty-fixture.gts',
+      'glimmer-ts',
+      code,
+    );
+
+    expect(diagnostics.map(({ code, text, start }) => ({ code, text, start })))
+      .toMatchInlineSnapshot(`
+      [
+        {
+          "code": 2554,
+          "start": {
+            "line": 5,
+            "offset": 4,
+          },
+          "text": "Expected 1 arguments, but got 0.",
+        },
+      ]
+    `);
+  });
+
   test('reports diagnostics for an inline template type error', async () => {
     const code = stripIndent`
       // Here's a leading comment to make sure we handle trivia right
