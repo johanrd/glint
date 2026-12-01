@@ -124,8 +124,11 @@ export function calculateTemplateSpans(
   // a same-named value, `{{(modifier ...)}}` still has to dispatch to the
   // `bind-invokable` special form (which routes through `Globals.modifier`).
   let keywordSpecialForms = tagConfig.specialForms?.globals ?? {};
+  //
+  // The same holds for any other binding in the scopes around the template.
   let effectiveGlobals = globals?.filter(
-    (name) => name in keywordSpecialForms || !(name in importedBindings),
+    (name) =>
+      name in keywordSpecialForms || !(name in importedBindings || lexicalBindings?.has(name)),
   );
 
   let transformedTemplate = templateToTypescript(template, {

@@ -212,6 +212,9 @@ describe('Transform: rewriteModuleStandalone', () => {
       `export function wrap(list: unknown[]) {\n  for (const code of list) { <template><code>x</code></template> }\n  try {} catch (span) { <template><span /></template> }\n}`,
       `function other() { const code = 1; return code; }\nexport class span {}\nexport enum div {}\n<template><code>x</code><span /><div /></template>`,
       `import Component from '@glimmer/component';\nconst code = 1;\nexport default class extends Component {\n  span = 1;\n  <template><code>x</code><span /></template>\n}`,
+      `declare const code: string;\nexport declare class span {}\ndeclare function div(): void;\ndeclare enum section {}\n<template><code>x</code><span /><div /><section /></template>`,
+      `namespace code.inner { export const x = 1; }\nnamespace span { export const x = 1; }\n<template><code>x</code><span /></template>`,
+      `const log = 1;\n<template><log>x</log>{{log}}</template>`,
       `const named = function code() { return <template><code>x</code></template>; };\nconst klass = class span { field = <template><span /></template>; };`,
     ])('%s', (contents) => {
       expectParity('test.gts', contents);

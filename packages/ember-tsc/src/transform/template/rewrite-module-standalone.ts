@@ -263,6 +263,7 @@ type Declaring = Node & {
   cases?: Array<{ consequent: Array<Declaring> }>;
   declarations?: Array<{ id: Pattern }>;
   declaration?: Declaring | null;
+  declare?: boolean;
   importKind?: string;
   specifiers?: Array<Node & { local: Pattern; importKind?: string }>;
   params?: Array<Pattern>;
@@ -299,6 +300,7 @@ function lexicalBindingsOf(path: VisitorPath): Set<string> {
   };
 
   let declare = (statement: Declaring | null | undefined): void => {
+    if (statement?.declare) return;
     switch (statement?.type) {
       case 'VariableDeclaration':
         statement.declarations?.forEach((declaration) => bind(declaration.id));
@@ -307,7 +309,6 @@ function lexicalBindingsOf(path: VisitorPath): Set<string> {
       case 'TSDeclareFunction':
       case 'ClassDeclaration':
       case 'TSEnumDeclaration':
-      case 'TSModuleDeclaration':
         bind(statement.id);
         break;
       case 'TSImportEqualsDeclaration':

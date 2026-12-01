@@ -279,11 +279,25 @@ describe('Transform: rewriteModule', () => {
           `import type code from './code';\nimport { type other as code } from './code';\n<template><code>x</code></template>`,
         ],
         [
+          'an ambient declaration',
+          `declare const code: string;\ndeclare function code(): void;\n<template><code>x</code></template>`,
+        ],
+        [
+          'a namespace',
+          `namespace code { export type X = string; }\n<template><code>x</code></template>`,
+        ],
+        [
           'a class member',
           `import Component from '@glimmer/component';\nexport default class extends Component {\n  code = 1;\n  <template><code>x</code></template>\n}`,
         ],
       ])('%s leaves the tag an element', (_, contents) => {
         expect(emitted(contents)).toContain('emitElement("code")');
+      });
+
+      test('a binding named like a global is the one invoked', () => {
+        let transformed = emitted(`const log = 1;\n<template><log>x</log>{{log}}</template>`);
+        expect(transformed).not.toContain('Globals.log');
+        expect(transformed).toContain('__glintDSL__.resolve(log)');
       });
     });
 

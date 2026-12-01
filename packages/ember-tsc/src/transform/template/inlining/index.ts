@@ -94,7 +94,10 @@ export function thisBindingFromAncestors(
  * HTML element, so `<code>` invokes `code` when that is one of them.
  *
  * Read off the syntax alone, since the transform runs before any binding or
- * checking. A `var` hoisted out of a nested block is not seen.
+ * checking. A `var` hoisted out of a nested block is not seen. Ambient
+ * (`declare`) declarations and namespaces are left out: the first have no
+ * binding in the emitted module, and whether the second has one depends on
+ * what it contains.
  */
 export function lexicalBindingsOf(ts: TSLib, node: ts.Node): Set<string> {
   let names = new Set<string>();
@@ -111,13 +114,15 @@ export function lexicalBindingsOf(ts: TSLib, node: ts.Node): Set<string> {
   };
 
   let declare = (statement: ts.Statement): void => {
+    let modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+    if (modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DeclareKeyword)) return;
+
     if (ts.isVariableStatement(statement)) {
       statement.declarationList.declarations.forEach((declaration) => bind(declaration.name));
     } else if (
       ts.isFunctionDeclaration(statement) ||
       ts.isClassDeclaration(statement) ||
-      ts.isEnumDeclaration(statement) ||
-      ts.isModuleDeclaration(statement)
+      ts.isEnumDeclaration(statement)
     ) {
       bind(statement.name);
     } else if (ts.isImportEqualsDeclaration(statement)) {
