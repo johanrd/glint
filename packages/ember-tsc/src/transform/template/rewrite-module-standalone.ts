@@ -40,6 +40,8 @@ type ScriptError = { message: string; labels?: Array<{ start: number; end: numbe
 
 type TemplatePlacement = {
   thisBinding: TemplateThisBinding;
+  /** See `lexicalBindingsOf`, which reads the same off the TypeScript AST. */
+  lexicalBindings: Set<string>;
   /**
    * Whether the template is the whole of an expression statement: the RFC 931
    * implicit `export default` form.
@@ -127,6 +129,7 @@ export function rewriteModuleStandalone(
       template: contents.slice(contentStart, contentEnd),
       templateLocation: { start, end, contentStart, contentEnd },
       thisBinding: placement?.thisBinding ?? 'context',
+      lexicalBindings: placement?.lexicalBindings,
     };
 
     if (location.type === 'class-member') {
@@ -208,6 +211,7 @@ function analyzeScript(contents: string, filename: string): ScriptAnalysis {
       GlimmerTemplate(node, path) {
         placements.set(node.start as number, {
           thisBinding: thisBindingFromAncestors(ancestorsOf(path)),
+          lexicalBindings: lexicalBindingsOf(path),
           isExpressionStatement: isExpressionStatement(path),
         });
       },
@@ -241,6 +245,122 @@ function* ancestorsOf(path: VisitorPath): Generator<ThisBindingAncestor> {
         break;
     }
   }
+}
+
+type Pattern = Node & {
+  name?: string;
+  properties?: Array<Pattern>;
+  elements?: Array<Pattern | null>;
+  value?: Pattern;
+  argument?: Pattern;
+  left?: Pattern;
+  parameter?: Pattern;
+};
+
+type Declaring = Node & {
+  id?: Pattern | null;
+  body?: Array<Declaring>;
+  cases?: Array<{ consequent: Array<Declaring> }>;
+  declarations?: Array<{ id: Pattern }>;
+  declaration?: Declaring | null;
+  declare?: boolean;
+  importKind?: string;
+  specifiers?: Array<Node & { local: Pattern; importKind?: string }>;
+  params?: Array<Pattern>;
+  param?: Pattern | null;
+  init?: Declaring | null;
+  left?: Declaring | null;
+};
+
+function lexicalBindingsOf(path: VisitorPath): Set<string> {
+  let names = new Set<string>();
+
+  let bind = (pattern: Pattern | null | undefined): void => {
+    if (!pattern) return;
+    switch (pattern.type) {
+      case 'Identifier':
+        if (pattern.name) names.add(pattern.name);
+        break;
+      case 'ObjectPattern':
+        pattern.properties?.forEach((property) => bind(property.value ?? property));
+        break;
+      case 'ArrayPattern':
+        pattern.elements?.forEach(bind);
+        break;
+      case 'RestElement':
+        bind(pattern.argument);
+        break;
+      case 'AssignmentPattern':
+        bind(pattern.left);
+        break;
+      case 'TSParameterProperty':
+        bind(pattern.parameter);
+        break;
+    }
+  };
+
+  let declare = (statement: Declaring | null | undefined): void => {
+    if (statement?.declare) return;
+    switch (statement?.type) {
+      case 'VariableDeclaration':
+        statement.declarations?.forEach((declaration) => bind(declaration.id));
+        break;
+      case 'FunctionDeclaration':
+      case 'TSDeclareFunction':
+      case 'ClassDeclaration':
+      case 'TSEnumDeclaration':
+        bind(statement.id);
+        break;
+      case 'TSImportEqualsDeclaration':
+        if (statement.importKind !== 'type') bind(statement.id);
+        break;
+      case 'ImportDeclaration':
+        if (statement.importKind === 'type') break;
+        statement.specifiers?.forEach(
+          (specifier) => specifier.importKind === 'type' || bind(specifier.local),
+        );
+        break;
+      case 'ExportNamedDeclaration':
+      case 'ExportDefaultDeclaration':
+        declare(statement.declaration);
+        break;
+    }
+  };
+
+  for (let parent = path.parentPath; parent; parent = parent.parentPath) {
+    let node = parent.node as Declaring;
+    switch (node.type) {
+      case 'Program':
+      case 'BlockStatement':
+      case 'StaticBlock':
+      case 'TSModuleBlock':
+        node.body?.forEach(declare);
+        break;
+      case 'SwitchStatement':
+        node.cases?.forEach((clause) => clause.consequent.forEach(declare));
+        break;
+      case 'FunctionExpression':
+      case 'ClassExpression':
+        bind(node.id);
+      // falls through
+      case 'FunctionDeclaration':
+      case 'ArrowFunctionExpression':
+        node.params?.forEach(bind);
+        break;
+      case 'CatchClause':
+        bind(node.param);
+        break;
+      case 'ForStatement':
+        declare(node.init);
+        break;
+      case 'ForInStatement':
+      case 'ForOfStatement':
+        declare(node.left);
+        break;
+    }
+  }
+
+  return names;
 }
 
 function isExpressionStatement(path: VisitorPath): boolean {

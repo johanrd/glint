@@ -188,6 +188,11 @@ export type TemplateToTypescriptOptions = {
   typesModule: string;
   meta?: GlintEmitMetadata | undefined;
   globals?: Array<string> | undefined;
+  /**
+   * The names bound in the JS scopes around the template. A tag with one of
+   * these names is a component invocation, as it is for the template compiler.
+   */
+  lexicalBindings?: ReadonlySet<string> | undefined;
   backingValue?: string;
   lexicalThis?: boolean;
   preamble?: Array<string>;
@@ -222,6 +227,7 @@ export function templateToTypescript(
   {
     typesModule,
     globals,
+    lexicalBindings,
     meta,
     backingValue,
     lexicalThis = false,
@@ -1470,7 +1476,8 @@ export function templateToTypescript(
       return (
         firstCharacter.toUpperCase() === firstCharacter ||
         tag.includes('.') ||
-        scope.hasBinding(tag)
+        scope.hasBinding(tag) ||
+        !!lexicalBindings?.has(tag)
       );
     }
 

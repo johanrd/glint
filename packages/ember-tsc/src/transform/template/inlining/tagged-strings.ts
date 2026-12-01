@@ -14,6 +14,7 @@ import {
   EmbeddedTemplate,
   ImportedBinding,
   ImportedBindings,
+  lexicalBindingsOf,
   templateThisBinding,
   PartialCorrelatedSpan,
 } from './index.js';
@@ -63,6 +64,7 @@ export function calculateTaggedTemplateSpans(
       template: node.template.text,
       templateLocation,
       thisBinding: templateThisBinding(ts, node),
+      lexicalBindings: lexicalBindingsOf(ts, node),
       prepend: meta?.prepend,
       append: meta?.append,
     },
@@ -93,7 +95,7 @@ export function calculateTemplateSpans(
   }
 
   let { typesModule, globals } = tagConfig;
-  let { template, templateLocation, thisBinding, prepend, append } = embedded;
+  let { template, templateLocation, thisBinding, lexicalBindings, prepend, append } = embedded;
 
   let embeddingSyntax = {
     prefix: script.contents.slice(templateLocation.start, templateLocation.contentStart),
@@ -122,8 +124,11 @@ export function calculateTemplateSpans(
   // a same-named value, `{{(modifier ...)}}` still has to dispatch to the
   // `bind-invokable` special form (which routes through `Globals.modifier`).
   let keywordSpecialForms = tagConfig.specialForms?.globals ?? {};
+  //
+  // The same holds for any other binding in the scopes around the template.
   let effectiveGlobals = globals?.filter(
-    (name) => name in keywordSpecialForms || !(name in importedBindings),
+    (name) =>
+      name in keywordSpecialForms || !(name in importedBindings || lexicalBindings?.has(name)),
   );
 
   let transformedTemplate = templateToTypescript(template, {
@@ -131,6 +136,7 @@ export function calculateTemplateSpans(
     meta: { prepend, append, templateLocation },
     preamble,
     globals: effectiveGlobals,
+    lexicalBindings,
     embeddingSyntax,
     specialForms,
     backingValue: thisBinding === 'backing-class' ? 'this' : undefined,

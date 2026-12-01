@@ -213,6 +213,94 @@ describe('Transform: rewriteModule', () => {
       ).toBe('in-element');
     });
 
+    // The template compiler asks the surrounding JS scope what a tag is: a
+    // tag whose name is bound there is a component invocation, whatever its
+    // case. Typing it as the HTML element hides a render-time crash.
+    describe('lowercase tags and the JS scope', () => {
+      const emitted = (contents: string): string => {
+        let transformedModule = rewriteModule(
+          ts,
+          { script: { filename: 'test.gts', contents } },
+          env,
+        );
+        expect(transformedModule?.errors).toEqual([]);
+        return transformedModule?.transformedContents ?? '';
+      };
+
+      test.each([
+        [
+          'a module-level const',
+          `const code = (value: string) => value;\n<template><code>x</code></template>`,
+        ],
+        [
+          'a declaration after the template',
+          `<template><code>x</code></template>\nfunction code() {}`,
+        ],
+        [
+          'a destructured const',
+          `const { a: [code] } = { a: [1] };\n<template><code>x</code></template>`,
+        ],
+        ['an import', `import code from './code';\n<template><code>x</code></template>`],
+        [
+          'a named import',
+          `import { other as code } from './code';\n<template><code>x</code></template>`,
+        ],
+        [
+          'a parameter',
+          `export const wrap = (code: unknown) => <template><code>x</code></template>;`,
+        ],
+        [
+          'a binding in an enclosing block',
+          `export function wrap() {\n  let code = 1;\n  if (code) {\n    return <template><code>x</code></template>;\n  }\n}`,
+        ],
+        [
+          'a binding outside the class of a class template',
+          `import Component from '@glimmer/component';\nconst code = 1;\nexport default class extends Component {\n  <template><code>x</code></template>\n}`,
+        ],
+      ])('%s makes the tag a component', (_, contents) => {
+        let transformed = emitted(contents);
+        expect(transformed).not.toContain('emitElement("code")');
+        expect(transformed).toContain('__glintDSL__.resolve(code)');
+      });
+
+      test.each([
+        ['no binding', `<template><code>x</code></template>`],
+        [
+          'a binding of another name',
+          `const kebab = 1;\n<template><code>{{kebab}}</code></template>`,
+        ],
+        [
+          'a binding in an unrelated scope',
+          `function other() { const code = 1; return code; }\n<template><code>x</code></template>`,
+        ],
+        ['a type', `type code = string;\ninterface code {}\n<template><code>x</code></template>`],
+        [
+          'a type-only import',
+          `import type code from './code';\nimport { type other as code } from './code';\n<template><code>x</code></template>`,
+        ],
+        [
+          'an ambient declaration',
+          `declare const code: string;\ndeclare function code(): void;\n<template><code>x</code></template>`,
+        ],
+        [
+          'a namespace',
+          `namespace code { export type X = string; }\n<template><code>x</code></template>`,
+        ],
+        [
+          'a class member',
+          `import Component from '@glimmer/component';\nexport default class extends Component {\n  code = 1;\n  <template><code>x</code></template>\n}`,
+        ],
+      ])('%s leaves the tag an element', (_, contents) => {
+        expect(emitted(contents)).toContain('emitElement("code")');
+      });
+
+      test('a binding named like a global is the one invoked', () => {
+        let transformed = emitted(`const log = 1;\n<template><log>x</log>{{log}}</template>`);
+        expect(transformed).not.toContain('Globals.log');
+        expect(transformed).toContain('__glintDSL__.resolve(log)');
+      });
+    });
+
     test('with a class with type parameters', () => {
       let script = {
         filename: 'test.gts',
